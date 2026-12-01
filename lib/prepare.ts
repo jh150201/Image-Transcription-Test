@@ -44,16 +44,17 @@ export async function inspectImage(input: Buffer): Promise<ImageFacts> {
 }
 
 async function resizeBuffer(input: Buffer, options: { minSide: number; maxSide: number; angle?: number }): Promise<Buffer> {
-  const meta = await sharp(input, { limitInputPixels: PIXEL_LIMIT }).metadata();
-  let width = meta.width ?? 1;
-  let height = meta.height ?? 1;
   const angle = options.angle ?? 0;
-  if (angle === 90 || angle === 270) [width, height] = [height, width];
+  const rotated = await sharp(input, { limitInputPixels: PIXEL_LIMIT })
+    .rotate(angle, { background: "#ffffff" })
+    .removeAlpha()
+    .toBuffer();
+  const meta = await sharp(rotated, { limitInputPixels: PIXEL_LIMIT }).metadata();
+  const width = meta.width ?? 1;
+  const height = meta.height ?? 1;
   const long = Math.max(width, height);
   const scale = long > options.maxSide ? options.maxSide / long : long < options.minSide ? options.minSide / long : 1;
-  return sharp(input, { limitInputPixels: PIXEL_LIMIT })
-    .rotate(angle)
-    .removeAlpha()
+  return sharp(rotated, { limitInputPixels: PIXEL_LIMIT })
     .resize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), { fit: "fill" })
     .png()
     .toBuffer();
@@ -83,7 +84,10 @@ export async function prepareImage(input: Buffer, prep: Prep): Promise<Buffer> {
   if (prep === "oscuro-binario") return binarize(input, true, { minSide: 1600, maxSide: 2200 });
   if (prep === "numeros") return binarize(input, false, { minSide: 1800, maxSide: 2400 });
   if (prep === "giro90") return enhance(input, 90, false);
+  if (prep === "giro180") return enhance(input, 180, false);
   if (prep === "giro270") return enhance(input, 270, false);
+  if (prep === "giro15") return enhance(input, 15, false);
+  if (prep === "giro-15") return enhance(input, -15, false);
   if (prep === "oscuro") return enhance(input, 0, true);
   return enhance(input, 0, false);
 }

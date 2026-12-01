@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, ImagePlus, Loader2 } from "lucide-react";
+import { Check, Copy, ImagePlus, Loader2, RotateCcw, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Attempt, MethodPlan } from "@/lib/types";
+import { canvasFile, FILTERS, renderTune, suggestTune, type PhotoFilter, type Tune } from "@/lib/view";
 
 type Status = "idle" | "reading" | "done" | "error";
 
@@ -22,11 +23,15 @@ function snippet(text: string): string {
   return line.length > 72 ? `${line.slice(0, 72)}…` : line;
 }
 
+const EMPTY_TUNE: Tune = { degrees: 0, filter: "none", crop: null };
+
 export function Transcriber() {
   const inputRef = useRef<HTMLInputElement>(null);
-  const previewRef = useRef<string | null>(null);
+  const bitmapRef = useRef<ImageBitmap | null>(null);
+  const previewRef = useRef<HTMLCanvasElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [tune, setTune] = useState<Tune>(EMPTY_TUNE);
+  const [hint, setHint] = useState("");
   const [expected, setExpected] = useState("");
   const [dragging, setDragging] = useState(false);
   const [status, setStatus] = useState<Status>("idle");
@@ -38,23 +43,19 @@ export function Transcriber() {
   const [closeness, setCloseness] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const rememberPreview = useCallback((next: File | null) => {
-    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    if (!next) {
-      previewRef.current = null;
-      setPreview(null);
-      return;
-    }
-    const url = URL.createObjectURL(next);
-    previewRef.current = url;
-    setPreview(url);
+  const draw = useCallback((next: Tune) => {
+    const bitmap = bitmapRef.current;
+    const canvas = previewRef.current;
+    if (!bitmap || !canvas) return;
+    const rendered = renderTune(bitmap, next, 900);
+    canvas.width = rendered.width;
+    canvas.height = rendered.height;
+    canvas.getContext("2d")?.drawImage(rendered, 0, 0);
   }, []);
 
   useEffect(() => {
-    return () => {
-      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    };
-  }, []);
+    draw(tune);
+  }, [draw, tune, file]);
 
   const takeFile = useCallback((next: File | null) => {
     if (!next) return;
@@ -69,7 +70,6 @@ export function Transcriber() {
       return;
     }
     setFile(next);
-    rememberPreview(next);
     setStatus("idle");
     setMessage("");
     setRows([]);
@@ -77,7 +77,27 @@ export function Transcriber() {
     setNumbers([]);
     setMatched(false);
     setCloseness(null);
-  }, [rememberPreview]);
+    bitmapRef.current?.close();
+    bitmapRef.current = null;
+    createImageBitmap(next)
+      .then((bitmap) => {
+        bitmapRef.current?.close();
+        bitmapRef.current = bitmap;
+        const suggested = suggestTune(bitmap);
+        setTune(suggested);
+        setHint(
+          suggested.crop
+            ? "Recorté el precinto rojo, lo giré y le subí el relieve. Si el número sigue torcido, muévelo un poco."
+            : suggested.filter === "invertir"
+              ? "La parte de arriba está oscura, así que invertí la foto para leer las letras claras."
+              : "Gira la foto y prueba un filtro si el texto no queda derecho."
+        );
+      })
+      .catch(() => {
+        setStatus("error");
+        setMessage("No pude abrir esa imagen.");
+      });
+  }, []);
 
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
@@ -93,8 +113,13 @@ export function Transcriber() {
 
   const runningLabel = useMemo(() => rows.find((row) => row.state === "running")?.label ?? "", [rows]);
 
+  function nudge(delta: number) {
+    setTune((current) => ({ ...current, degrees: current.degrees + delta }));
+  }
+
   async function transcribe() {
-    if (!file || status === "reading") return;
+    const bitmap = bitmapRef.current;
+    if (!file || !bitmap || status === "reading") return;
     setStatus("reading");
     setMessage("");
     setRows([]);
@@ -103,9 +128,10 @@ export function Transcriber() {
     setMatched(false);
     setCloseness(null);
     try {
+      const prepared = await canvasFile(renderTune(bitmap, tune, 2000), file.name);
       const { readPhoto } = await import("@/lib/browser-ocr");
       const result = await readPhoto({
-        file,
+        file: prepared,
         expected,
         onPlan: (methods) => {
           setRows(methods.map((method, index) => ({ ...method, state: index === 0 ? "running" : "pending" })));
@@ -166,9 +192,7 @@ export function Transcriber() {
         <p className="mt-2 max-w-xl text-sm leading-6 text-[var(--ink-soft)]">
           Letreros, placas, etiquetas y documentos en letra de imprenta. También puedes pegar la foto con Ctrl+V.
         </p>
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
+        <div
           onDragOver={(event) => {
             event.preventDefault();
             setDragging(true);
@@ -183,17 +207,16 @@ export function Transcriber() {
             dragging ? "border-[var(--rust)] bg-[#fff1e8]" : "border-[var(--ink)] bg-[var(--paper)]"
           }`}
         >
-          {preview ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={preview} alt="Imagen que se va a transcribir" className="max-h-72 w-full object-contain" />
+          {file ? (
+            <canvas ref={previewRef} aria-label="Imagen que se va a transcribir" className="max-h-80 w-full" />
           ) : (
-            <>
+            <button type="button" onClick={() => inputRef.current?.click()} className="flex flex-col items-center gap-3">
               <ImagePlus aria-hidden="true" className="size-8" />
-              <span className="max-w-sm text-base font-medium">Suelta la foto del letrero, la etiqueta o el documento</span>
+              <span className="max-w-sm text-base font-medium">Suelta la foto del letrero, la etiqueta o el precinto</span>
               <span className="text-sm text-[var(--ink-soft)]">JPG, PNG o WebP, hasta 8 MB</span>
-            </>
+            </button>
           )}
-        </button>
+        </div>
         <input
           ref={inputRef}
           type="file"
@@ -204,6 +227,50 @@ export function Transcriber() {
             event.target.value = "";
           }}
         />
+        {file ? (
+          <div className="mt-4 space-y-3">
+            <p className="text-sm leading-6 text-[var(--ink-soft)]">{hint}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" disabled={status === "reading"} onClick={() => nudge(-90)}>
+                <RotateCcw className="size-4" />
+                90°
+              </Button>
+              <Button variant="outline" size="sm" disabled={status === "reading"} onClick={() => nudge(-15)}>
+                <RotateCcw className="size-4" />
+                15°
+              </Button>
+              <Button variant="outline" size="sm" disabled={status === "reading"} onClick={() => nudge(15)}>
+                <RotateCw className="size-4" />
+                15°
+              </Button>
+              <Button variant="outline" size="sm" disabled={status === "reading"} onClick={() => nudge(90)}>
+                <RotateCw className="size-4" />
+                90°
+              </Button>
+              <Button variant="outline" size="sm" disabled={status === "reading"} onClick={() => nudge(180)}>
+                Voltear
+              </Button>
+              {tune.crop ? (
+                <Button variant="outline" size="sm" disabled={status === "reading"} onClick={() => setTune((current) => ({ ...current, crop: null }))}>
+                  Foto completa
+                </Button>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {FILTERS.map((item) => (
+                <Button
+                  key={item.id}
+                  variant={tune.filter === item.id ? "default" : "outline"}
+                  size="sm"
+                  disabled={status === "reading"}
+                  onClick={() => setTune((current) => ({ ...current, filter: item.id as PhotoFilter }))}
+                >
+                  {item.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <div className="mt-4 flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => inputRef.current?.click()}>
             Elegir imagen
@@ -307,7 +374,7 @@ export function Transcriber() {
         <ol className="mt-6 space-y-2">
           {rows.length === 0 ? (
             <li className="text-sm leading-6 text-[#d9d0c2]">
-              Al transcribir prueba gris, letrero nítido, texto suelto, una línea, contraste, fondo oscuro y una pasada solo de números. Si la foto está de lado, la gira. Se detiene cuando el resultado esperado aparece o cuando dos métodos dicen lo mismo.
+              Al transcribir prueba gris, contraste, fondo oscuro y una pasada de números. Si sigue floja, la gira un poco, de costado y al revés. El sello de coordenadas de la foto no le gana al número del precinto.
             </li>
           ) : (
             rows.map((row) => (

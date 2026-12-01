@@ -113,10 +113,37 @@ export function planMethods(mean: number, expected: string): Method[] {
 export function rescueMethods(): Method[] {
   return [
     {
+      id: "giro-poco",
+      label: "Un poco a la derecha",
+      detail: "Endereza un precinto que quedó chueco.",
+      prep: "giro15",
+      psm: "11",
+      whitelist: LETTERS,
+      kind: "text",
+    },
+    {
+      id: "giro-poco-izquierda",
+      label: "Un poco a la izquierda",
+      detail: "El otro ajuste fino.",
+      prep: "giro-15",
+      psm: "11",
+      whitelist: LETTERS,
+      kind: "text",
+    },
+    {
       id: "giro-derecha",
       label: "Giro a la derecha",
       detail: "La foto iba de costado.",
       prep: "giro90",
+      psm: "6",
+      whitelist: LETTERS,
+      kind: "text",
+    },
+    {
+      id: "giro-media",
+      label: "Voltear",
+      detail: "El texto estaba al revés.",
+      prep: "giro180",
       psm: "6",
       whitelist: LETTERS,
       kind: "text",

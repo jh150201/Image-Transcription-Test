@@ -5,7 +5,10 @@ export type Prep =
   | "oscuro-binario"
   | "numeros"
   | "giro90"
-  | "giro270";
+  | "giro180"
+  | "giro270"
+  | "giro15"
+  | "giro-15";
 
 export type MethodKind = "text" | "digits";
 

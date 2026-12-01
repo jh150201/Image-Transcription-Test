@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Attempt } from "../lib/types";
-import { chooseWinner, matchesExpected, normalizeReading, shouldStop, similarity } from "../lib/verdict";
+import { chooseWinner, looksLikeStamp, matchesExpected, normalizeReading, quality, shouldStop, similarity } from "../lib/verdict";
 
 function attempt(partial: Partial<Attempt> & Pick<Attempt, "id" | "text" | "confidence">): Attempt {
   return {
@@ -35,6 +35,18 @@ test("si dos métodos coinciden, esa lectura gana aunque otra tenga más confian
 test("no se detiene en la primera lectura alta si todavía no hay acuerdo", () => {
   const attempts = [attempt({ id: "gris-bloque", text: "CALLE UNION 18", confidence: 96 })];
   assert.equal(shouldStop(attempts, "", ["letrero-nitido"]), false);
+});
+
+test("el sello de coordenadas no le gana al número del precinto", () => {
+  assert.equal(looksLikeStamp("-7.15929, -78.52464 29/11/26 07:30 (UTC-05:00)"), true);
+  assert.equal(looksLikeStamp("6452690"), false);
+  assert.ok(quality("6452690", 48) > quality("-7.15929, -78.52464", 70));
+  const attempts = [
+    attempt({ id: "gris-bloque", text: "-7.15929, -78.52464", confidence: 72 }),
+    attempt({ id: "solo-numeros", text: "6452690", confidence: 46, kind: "digits" }),
+  ];
+  assert.equal(chooseWinner(attempts, "")?.text, "6452690");
+  assert.equal(shouldStop([attempts[0]], "", ["giro-poco"]), false);
 });
 
 test("un número esperado detiene la cascada en cuanto aparece", () => {

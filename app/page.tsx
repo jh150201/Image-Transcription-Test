@@ -9,12 +9,12 @@ export default function Home() {
           <h1 className="font-display text-5xl leading-none text-[var(--ink)] sm:text-6xl">Letrero</h1>
         </div>
         <p className="max-w-sm text-sm leading-6 text-[var(--ink-soft)]">
-          Sube una foto. Al transcribir se prueban varias formas de leerla y se queda con la que cierra.
+          Sube la foto del precinto o del letrero. Si viene de lado, gírala y prueba un filtro antes de transcribir.
         </p>
       </header>
       <Transcriber />
       <p className="mt-8 max-w-3xl text-sm leading-6 text-[var(--ink-soft)]">
-        Lee letra de imprenta. La manuscrita no entra. Si el letrero está oscuro, borroso o de lado, cambia el contraste, se queda solo con los números o gira la foto.
+        En un precinto rojo recorta la etiqueta, la endereza y separa el número del plástico. En un letrero oscuro invierte las letras. La manuscrita no entra.
       </p>
     </main>
   );

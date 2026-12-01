@@ -57,24 +57,24 @@ export async function loadPhoto(file: File): Promise<Photo> {
 }
 
 function fitted(source: HTMLCanvasElement, minSide: number, maxSide: number, angle = 0): HTMLCanvasElement {
-  let width = source.width;
-  let height = source.height;
-  if (angle === 90 || angle === 270) [width, height] = [height, width];
-  const long = Math.max(width, height);
+  const radians = (angle * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(radians));
+  const sin = Math.abs(Math.sin(radians));
+  const turnedW = Math.max(1, Math.round(source.width * cos + source.height * sin));
+  const turnedH = Math.max(1, Math.round(source.width * sin + source.height * cos));
+  const long = Math.max(turnedW, turnedH);
   const scale = long > maxSide ? maxSide / long : long < minSide ? minSide / long : 1;
-  const targetW = Math.max(1, Math.round(width * scale));
-  const targetH = Math.max(1, Math.round(height * scale));
-  const scaledW = angle === 90 || angle === 270 ? targetH : targetW;
-  const scaledH = angle === 90 || angle === 270 ? targetW : targetH;
-  const scaled = canvasOf(scaledW, scaledH);
-  context(scaled).drawImage(source, 0, 0, scaledW, scaledH);
-  if (!angle) return scaled;
-  const turned = canvasOf(targetW, targetH);
-  const ctx = context(turned);
-  ctx.translate(targetW / 2, targetH / 2);
-  ctx.rotate((angle * Math.PI) / 180);
-  ctx.drawImage(scaled, -scaledW / 2, -scaledH / 2);
-  return turned;
+  const width = Math.max(1, Math.round(turnedW * scale));
+  const height = Math.max(1, Math.round(turnedH * scale));
+  const canvas = canvasOf(width, height);
+  const ctx = context(canvas);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+  ctx.translate(width / 2, height / 2);
+  ctx.rotate(radians);
+  ctx.scale(scale, scale);
+  ctx.drawImage(source, -source.width / 2, -source.height / 2);
+  return canvas;
 }
 
 function edit(source: HTMLCanvasElement, paint: (image: ImageData) => void): HTMLCanvasElement {

@@ -76,7 +76,7 @@ export function collectNumbers(attempts: Attempt[]): string[] {
 
 function readingPool(attempts: Attempt[]): Attempt[] {
   const usable = attempts.filter((attempt) => attempt.text.trim());
-  const text = usable.filter((attempt) => attempt.kind === "text");
+  const text = usable.filter((attempt) => attempt.kind === "text" && !looksLikeStamp(attempt.text));
   return text.length ? text : usable;
 }
 
@@ -102,6 +102,10 @@ export function agreementWinner(attempts: Attempt[]): Attempt | null {
   return best;
 }
 
+export function looksLikeStamp(text: string): boolean {
+  return /-?\d{1,3}\.\d{4,}/.test(text) || /UTC/i.test(text);
+}
+
 export function quality(text: string, confidence: number): number {
   const clean = text.replace(/\s+/g, " ").trim();
   if (!clean) return 0;
@@ -110,6 +114,7 @@ export function quality(text: string, confidence: number): number {
   const weird = clean.match(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9\s.,:;+\-/()#°%¿?¡!]/g)?.length ?? 0;
   let score = confidence * 0.65 + Math.min(clean.length, 48) * 0.35 + ratio * 18 - weird * 4;
   if (normalizeReading(clean).length < 2) score -= 30;
+  if (looksLikeStamp(clean)) score -= 36;
   return score;
 }
 
@@ -143,10 +148,12 @@ export function shouldStop(attempts: Attempt[], expected: string, pendingIds: st
   const agreed = agreementWinner(attempts);
   if (agreed && agreed.confidence >= 64) {
     if (numbersPending && !/\d/.test(agreed.text)) return false;
+    if (looksLikeStamp(agreed.text) && pendingIds.length) return false;
     return true;
   }
   const winner = chooseWinner(attempts, "");
   if (!winner || normalizeReading(winner.text).length < 2) return false;
+  if (looksLikeStamp(winner.text) && pendingIds.length) return false;
   if (numbersPending && !/\d/.test(winner.text)) return false;
   return winner.confidence >= 90;
 }

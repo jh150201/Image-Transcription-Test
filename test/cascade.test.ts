@@ -61,7 +61,8 @@ test("si ninguna lectura convence, gira la foto", async () => {
       return { text: "basura", confidence: 20 };
     },
   });
-  assert.equal(seen.at(-2), "giro-derecha");
-  assert.equal(seen.at(-1), "giro-izquierda");
+  assert.ok(seen.includes("giro-poco"));
+  assert.ok(seen.includes("giro-derecha"));
+  assert.ok(seen.includes("giro-media"));
   assert.equal(result.winner?.text, "PLACA 9");
 });
