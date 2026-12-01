@@ -28,6 +28,7 @@ export async function inspectImage(input: Buffer): Promise<ImageFacts> {
       pages: 1,
     })
       .rotate()
+      .removeAlpha()
       .toColourspace("srgb")
       .toBuffer();
   } catch {
@@ -52,6 +53,7 @@ async function resizeBuffer(input: Buffer, options: { minSide: number; maxSide: 
   const scale = long > options.maxSide ? options.maxSide / long : long < options.minSide ? options.minSide / long : 1;
   return sharp(input, { limitInputPixels: PIXEL_LIMIT })
     .rotate(angle)
+    .removeAlpha()
     .resize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), { fit: "fill" })
     .png()
     .toBuffer();
