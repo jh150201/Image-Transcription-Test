@@ -14,14 +14,6 @@ type Row = MethodPlan & {
   confidence?: number;
 };
 
-type ResultEvent = {
-  winner: Attempt | null;
-  numbers: string[];
-  matched: boolean;
-  closeness: number | null;
-  skipped: string[];
-};
-
 const MAX_BYTES = 8 * 1024 * 1024;
 
 function snippet(text: string): string {
@@ -110,75 +102,45 @@ export function Transcriber() {
     setNumbers([]);
     setMatched(false);
     setCloseness(null);
-    const form = new FormData();
-    form.set("image", file);
-    form.set("expected", expected);
     try {
-      const response = await fetch("/api/transcribe", { method: "POST", body: form });
-      if (!response.ok || !response.body) {
-        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(payload?.error || "No pude empezar la lectura.");
-      }
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let failed = "";
-      while (true) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        buffer += decoder.decode(chunk.value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          const event = JSON.parse(line) as
-            | { type: "plan" | "more"; methods: MethodPlan[] }
-            | { type: "attempt"; attempt: Attempt; winner: Attempt | null }
-            | ({ type: "result" } & ResultEvent)
-            | { type: "error"; message: string };
-          if (event.type === "plan") {
-            setRows(event.methods.map((method, index) => ({ ...method, state: index === 0 ? "running" : "pending" })));
-          } else if (event.type === "more") {
-            setRows((current) => {
-              const next = [...current, ...event.methods.map((method) => ({ ...method, state: "pending" as const }))];
-              if (next.some((row) => row.state === "running")) return next;
-              const index = next.findIndex((row) => row.state === "pending");
-              if (index >= 0) next[index] = { ...next[index], state: "running" };
-              return next;
+      const { readPhoto } = await import("@/lib/browser-ocr");
+      const result = await readPhoto({
+        file,
+        expected,
+        onPlan: (methods) => {
+          setRows(methods.map((method, index) => ({ ...method, state: index === 0 ? "running" : "pending" })));
+        },
+        onMore: (methods) => {
+          setRows((current) => {
+            const next = [...current, ...methods.map((method) => ({ ...method, state: "pending" as const }))];
+            if (next.some((row) => row.state === "running")) return next;
+            const index = next.findIndex((row) => row.state === "pending");
+            if (index >= 0) next[index] = { ...next[index], state: "running" };
+            return next;
+          });
+        },
+        onAttempt: (attempt, nextWinner) => {
+          setRows((current) => {
+            let promoted = false;
+            return current.map((row) => {
+              if (row.id === attempt.id) {
+                return { ...row, state: "done", text: attempt.text, confidence: attempt.confidence };
+              }
+              if (!promoted && row.state === "pending") {
+                promoted = true;
+                return { ...row, state: "running" };
+              }
+              return row;
             });
-          } else if (event.type === "attempt") {
-            setRows((current) => {
-              let promoted = false;
-              return current.map((row) => {
-                if (row.id === event.attempt.id) {
-                  return { ...row, state: "done", text: event.attempt.text, confidence: event.attempt.confidence };
-                }
-                if (!promoted && row.state === "pending") {
-                  promoted = true;
-                  return { ...row, state: "running" };
-                }
-                return row;
-              });
-            });
-            setWinner(event.winner);
-          } else if (event.type === "result") {
-            setWinner(event.winner);
-            setNumbers(event.numbers);
-            setMatched(event.matched);
-            setCloseness(event.closeness);
-            setRows((current) =>
-              current.map((row) => (event.skipped.includes(row.id) ? { ...row, state: "skipped" } : row))
-            );
-          } else if (event.type === "error") {
-            failed = event.message;
-          }
-        }
-      }
-      if (failed) {
-        setStatus("error");
-        setMessage(failed);
-        return;
-      }
+          });
+          setWinner(nextWinner);
+        },
+      });
+      setWinner(result.winner);
+      setNumbers(result.numbers);
+      setMatched(result.matched);
+      setCloseness(result.closeness);
+      setRows((current) => current.map((row) => (result.skipped.includes(row.id) ? { ...row, state: "skipped" } : row)));
       setStatus("done");
     } catch (error) {
       setStatus("error");

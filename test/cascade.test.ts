@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import sharp from "sharp";
+import { prepareImage } from "../lib/prepare";
 import { runCascade } from "../lib/transcribe";
 
 async function blank(color: string): Promise<Buffer> {
@@ -13,6 +14,7 @@ test("se detiene al encontrar el texto esperado y no sigue con el resto", async 
     image: await blank("#102033"),
     expected: "Av. Arequipa 1250",
     mean: 40,
+    prepare: prepareImage,
     recognize: async (_image, method) => {
       seen.push(method.id);
       if (method.id === "fondo-oscuro") return { text: "AV. AREQUIPA 1250", confidence: 80 };
@@ -32,6 +34,7 @@ test("con una foto clara exige tres lecturas y se queda con la repetida", async 
     image: await blank("#f4f4f4"),
     expected: "",
     mean: 210,
+    prepare: prepareImage,
     recognize: async (_image, method) => {
       seen.push(method.id);
       if (method.id === "gris-bloque" || method.id === "letrero-nitido" || method.id === "texto-suelto") {
@@ -51,6 +54,7 @@ test("si ninguna lectura convence, gira la foto", async () => {
     image: await blank("#f4f4f4"),
     expected: "",
     mean: 210,
+    prepare: prepareImage,
     recognize: async (_image, method) => {
       seen.push(method.id);
       if (method.id === "giro-derecha") return { text: "PLACA 9", confidence: 55 };

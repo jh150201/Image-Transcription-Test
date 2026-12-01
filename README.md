@@ -1,5 +1,7 @@
 # Letrero
 
+La web está en https://jh150201.github.io/Image-Transcription-Test/
+
 Web para transcribir texto y números de una foto: letreros, placas, etiquetas y documentos en letra de imprenta.
 
 Subes la imagen y, si ya sabes qué debería decir, lo escribes. Al pulsar **Transcribir** se prueban varias lecturas y el proceso se detiene cuando aparece ese resultado, o cuando dos métodos coinciden con buena confianza. Si la mejor lectura sigue floja, gira la foto y vuelve a intentar.

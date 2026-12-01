@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import sharp from "sharp";
 import { recognizeMethod, stopEngine } from "../lib/engine";
+import { prepareImage } from "../lib/prepare";
 import { runCascade } from "../lib/transcribe";
 
 after(async () => {
@@ -23,6 +24,7 @@ test("lee un letrero oscuro con letras claras", { timeout: 120_000 }, async () =
     image: await sign(),
     expected: "Av. Arequipa 1250",
     mean: 40,
+    prepare: prepareImage,
     recognize: recognizeMethod,
   });
   assert.equal(result.matched, true, result.winner?.text ?? "");

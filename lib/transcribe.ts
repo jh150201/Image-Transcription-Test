@@ -1,5 +1,4 @@
 import { planMethods, rescueMethods } from "./methods";
-import { prepareImage } from "./prepare";
 import type { Attempt, Method, Prep } from "./types";
 import { chooseWinner, cleanText, collectNumbers, extractNumbers, matchesExpected, shouldStop, similarity } from "./verdict";
 
@@ -17,11 +16,12 @@ export type CascadeResult = {
   skipped: string[];
 };
 
-export async function runCascade(options: {
-  image: Buffer;
+export async function runCascade<T, U = T>(options: {
+  image: T;
   expected: string;
   mean: number;
-  recognize: (image: Buffer, method: Method) => Promise<Reading>;
+  prepare: (image: T, prep: Prep) => Promise<U>;
+  recognize: (image: U, method: Method) => Promise<Reading>;
   onPlan?: (methods: Method[]) => void;
   onMore?: (methods: Method[]) => void;
   onAttempt?: (attempt: Attempt, winner: Attempt | null) => void;
@@ -31,13 +31,13 @@ export async function runCascade(options: {
   options.onPlan?.(queue);
   const attempts: Attempt[] = [];
   const skipped: string[] = [];
-  const prepared = new Map<Prep, Promise<Buffer>>();
+  const prepared = new Map<Prep, Promise<U>>();
   let rescueAdded = false;
 
   const imageFor = (prep: Prep) => {
     const cached = prepared.get(prep);
     if (cached) return cached;
-    const next = prepareImage(options.image, prep);
+    const next = options.prepare(options.image, prep);
     prepared.set(prep, next);
     return next;
   };

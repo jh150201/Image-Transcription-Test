@@ -1,5 +1,5 @@
 import { enqueue, queueDepth, recognizeMethod } from "@/lib/engine";
-import { ImageError, inspectImage } from "@/lib/prepare";
+import { ImageError, inspectImage, prepareImage } from "@/lib/prepare";
 import { runCascade } from "@/lib/transcribe";
 
 export const runtime = "nodejs";
@@ -44,6 +44,7 @@ export async function POST(request: Request) {
             image: facts.oriented,
             expected,
             mean: facts.mean,
+            prepare: prepareImage,
             recognize: recognizeMethod,
             onPlan: (methods) => {
               send({
