@@ -1,4 +1,5 @@
 import { otsuThreshold } from "./otsu";
+import { sealBand } from "./seal-line";
 import type { Prep } from "./types";
 
 const PIXEL_LIMIT = 40_000_000;
@@ -174,13 +175,42 @@ function binarize(source: HTMLCanvasElement, invert: boolean, minSide: number, m
   });
 }
 
+function grayOf(source: HTMLCanvasElement): Uint8Array {
+  const ctx = context(source);
+  const image = ctx.getImageData(0, 0, source.width, source.height);
+  const gray = new Uint8Array(source.width * source.height);
+  for (let i = 0, pixel = 0; i < image.data.length; i += 4, pixel += 1) {
+    gray[pixel] = image.data[i] * 0.299 + image.data[i + 1] * 0.587 + image.data[i + 2] * 0.114;
+  }
+  return gray;
+}
+
+function franja(source: HTMLCanvasElement): HTMLCanvasElement {
+  const base = fitted(source, 700, 1200, 0);
+  const band = sealBand(grayOf(base), base.width, base.height);
+  if (!band) return enhance(source, 0, false);
+  const scale = 220 / band.height;
+  const canvas = canvasOf(band.width * scale, band.height * scale);
+  const ctx = context(canvas);
+  ctx.drawImage(base, band.left, band.top, band.width, band.height, 0, 0, canvas.width, canvas.height);
+  return edit(canvas, (image) => {
+    grayscale(image);
+    normalise(image);
+    sharpen(image);
+  });
+}
+
 export async function preparePhoto(photo: Photo, prep: Prep): Promise<HTMLCanvasElement> {
   const source = photo.canvas;
   if (prep === "contraste") return binarize(source, false, 1600, 2200);
   if (prep === "oscuro-binario") return binarize(source, true, 1600, 2200);
   if (prep === "numeros") return binarize(source, false, 1800, 2400);
   if (prep === "giro90") return enhance(source, 90, false);
+  if (prep === "giro180") return enhance(source, 180, false);
   if (prep === "giro270") return enhance(source, 270, false);
+  if (prep === "giro15") return enhance(source, 15, false);
+  if (prep === "giro-15") return enhance(source, -15, false);
+  if (prep === "franja") return franja(source);
   if (prep === "oscuro") return enhance(source, 0, true);
   return enhance(source, 0, false);
 }

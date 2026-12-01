@@ -8,7 +8,8 @@ export type Prep =
   | "giro180"
   | "giro270"
   | "giro15"
-  | "giro-15";
+  | "giro-15"
+  | "franja";
 
 export type MethodKind = "text" | "digits";
 

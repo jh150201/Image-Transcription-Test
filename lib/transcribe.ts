@@ -22,12 +22,13 @@ export async function runCascade<T, U = T>(options: {
   mean: number;
   prepare: (image: T, prep: Prep) => Promise<U>;
   recognize: (image: U, method: Method) => Promise<Reading>;
+  lead?: Method[];
   onPlan?: (methods: Method[]) => void;
   onMore?: (methods: Method[]) => void;
   onAttempt?: (attempt: Attempt, winner: Attempt | null) => void;
 }): Promise<CascadeResult> {
   const expected = options.expected.trim().slice(0, 400);
-  const queue = planMethods(options.mean, expected);
+  const queue = [...(options.lead ?? []), ...planMethods(options.mean, expected)];
   options.onPlan?.(queue);
   const attempts: Attempt[] = [];
   const skipped: string[] = [];

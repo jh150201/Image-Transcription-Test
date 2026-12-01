@@ -122,6 +122,10 @@ export function chooseWinner(attempts: Attempt[], expected: string): Attempt | n
   const usable = attempts.filter((attempt) => attempt.text.trim());
   if (!usable.length) return null;
   if (!expected.trim()) {
+    const serial = [...usable]
+      .filter((attempt) => /^\d{6,8}$/.test(attempt.text.replace(/\s/g, "")) && attempt.confidence >= 40)
+      .sort((left, right) => right.confidence - left.confidence)[0];
+    if (serial) return serial;
     const agreed = agreementWinner(attempts);
     if (agreed && agreed.confidence >= 64) return agreed;
     return (
@@ -143,6 +147,9 @@ export function chooseWinner(attempts: Attempt[], expected: string): Attempt | n
 export function shouldStop(attempts: Attempt[], expected: string, pendingIds: string[]): boolean {
   if (!attempts.length) return false;
   if (expected.trim() && attempts.some((attempt) => matchesExpected(attempt.text, expected))) return true;
+  if (attempts.some((attempt) => /^\d{7}$/.test(attempt.text.replace(/\s/g, "")) && attempt.confidence >= 40 && !looksLikeStamp(attempt.text))) {
+    return true;
+  }
   if (attempts.length < 3) return false;
   const numbersPending = pendingIds.some((id) => id.includes("numero"));
   const agreed = agreementWinner(attempts);

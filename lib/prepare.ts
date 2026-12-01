@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { otsuThreshold } from "./otsu";
+import { sealBand } from "./seal-line";
 import type { Prep } from "./types";
 
 const PIXEL_LIMIT = 40_000_000;
@@ -79,6 +80,23 @@ async function binarize(input: Buffer, invert: boolean, size: { minSide: number;
   return sharp(pixels, { raw: { width: info.width, height: info.height, channels: 1 } }).png().toBuffer();
 }
 
+async function franjaBuffer(input: Buffer): Promise<Buffer> {
+  const sized = await resizeBuffer(input, { minSide: 700, maxSide: 1200 });
+  const { data, info } = await sharp(sized, { limitInputPixels: PIXEL_LIMIT }).greyscale().raw().toBuffer({ resolveWithObject: true });
+  const band = sealBand(data, info.width ?? 1, info.height ?? 1);
+  if (!band) return enhance(input, 0, false);
+  const cropped = await sharp(sized, { limitInputPixels: PIXEL_LIMIT })
+    .extract({ left: band.left, top: band.top, width: band.width, height: band.height })
+    .toBuffer();
+  return sharp(cropped, { limitInputPixels: PIXEL_LIMIT })
+    .resize({ height: 220, fit: "inside", withoutEnlargement: false })
+    .greyscale()
+    .normalise()
+    .sharpen()
+    .png()
+    .toBuffer();
+}
+
 export async function prepareImage(input: Buffer, prep: Prep): Promise<Buffer> {
   if (prep === "contraste") return binarize(input, false, { minSide: 1600, maxSide: 2200 });
   if (prep === "oscuro-binario") return binarize(input, true, { minSide: 1600, maxSide: 2200 });
@@ -88,6 +106,7 @@ export async function prepareImage(input: Buffer, prep: Prep): Promise<Buffer> {
   if (prep === "giro270") return enhance(input, 270, false);
   if (prep === "giro15") return enhance(input, 15, false);
   if (prep === "giro-15") return enhance(input, -15, false);
+  if (prep === "franja") return franjaBuffer(input);
   if (prep === "oscuro") return enhance(input, 0, true);
   return enhance(input, 0, false);
 }

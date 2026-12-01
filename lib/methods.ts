@@ -88,6 +88,18 @@ const GENERAL: Method[] = [
   },
 ];
 
+export function sealLineMethod(): Method {
+  return {
+    id: "numero-precinto",
+    label: "Número del precinto",
+    detail: "La línea de dígitos que está debajo del código de barras.",
+    prep: "franja",
+    psm: "11",
+    whitelist: "",
+    kind: "digits",
+  };
+}
+
 export function expectsNumbers(expected: string): boolean {
   const compact = expected.replace(/\s/g, "");
   if (compact.length < 2) return false;
