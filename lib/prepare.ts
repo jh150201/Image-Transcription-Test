@@ -1,0 +1,87 @@
+import sharp from "sharp";
+import { otsuThreshold } from "./otsu";
+import type { Prep } from "./types";
+
+const PIXEL_LIMIT = 40_000_000;
+
+export class ImageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ImageError";
+  }
+}
+
+export type ImageFacts = {
+  oriented: Buffer;
+  width: number;
+  height: number;
+  mean: number;
+};
+
+export async function inspectImage(input: Buffer): Promise<ImageFacts> {
+  let oriented: Buffer;
+  try {
+    oriented = await sharp(input, {
+      failOn: "error",
+      limitInputPixels: PIXEL_LIMIT,
+      animated: false,
+      pages: 1,
+    })
+      .rotate()
+      .toColourspace("srgb")
+      .toBuffer();
+  } catch {
+    throw new ImageError("Ese archivo no es una imagen que pueda leer. Usa JPG, PNG o WebP.");
+  }
+  const meta = await sharp(oriented, { limitInputPixels: PIXEL_LIMIT }).metadata();
+  const width = meta.width ?? 0;
+  const height = meta.height ?? 0;
+  if (!width || !height) throw new ImageError("La imagen llegó vacía.");
+  if (width * height > PIXEL_LIMIT) throw new ImageError("La imagen es demasiado grande. Acércala o recórtala.");
+  const stats = await sharp(oriented).greyscale().stats();
+  return { oriented, width, height, mean: stats.channels[0]?.mean ?? 128 };
+}
+
+async function resizeBuffer(input: Buffer, options: { minSide: number; maxSide: number; angle?: number }): Promise<Buffer> {
+  const meta = await sharp(input, { limitInputPixels: PIXEL_LIMIT }).metadata();
+  let width = meta.width ?? 1;
+  let height = meta.height ?? 1;
+  const angle = options.angle ?? 0;
+  if (angle === 90 || angle === 270) [width, height] = [height, width];
+  const long = Math.max(width, height);
+  const scale = long > options.maxSide ? options.maxSide / long : long < options.minSide ? options.minSide / long : 1;
+  return sharp(input, { limitInputPixels: PIXEL_LIMIT })
+    .rotate(angle)
+    .resize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), { fit: "fill" })
+    .png()
+    .toBuffer();
+}
+
+async function enhance(input: Buffer, angle: number, invert: boolean): Promise<Buffer> {
+  const sized = await resizeBuffer(input, { minSide: 1400, maxSide: 2000, angle });
+  let pipeline = sharp(sized).greyscale();
+  if (invert) pipeline = pipeline.negate();
+  return pipeline.normalise().sharpen().png().toBuffer();
+}
+
+async function binarize(input: Buffer, invert: boolean, size: { minSide: number; maxSide: number }): Promise<Buffer> {
+  const sized = await resizeBuffer(input, size);
+  const { data, info } = await sharp(sized).greyscale().raw().toBuffer({ resolveWithObject: true });
+  const pixels = Buffer.from(data);
+  if (invert) {
+    for (let i = 0; i < pixels.length; i += 1) pixels[i] = 255 - pixels[i];
+  }
+  const threshold = otsuThreshold(pixels);
+  for (let i = 0; i < pixels.length; i += 1) pixels[i] = pixels[i] > threshold ? 255 : 0;
+  return sharp(pixels, { raw: { width: info.width, height: info.height, channels: 1 } }).png().toBuffer();
+}
+
+export async function prepareImage(input: Buffer, prep: Prep): Promise<Buffer> {
+  if (prep === "contraste") return binarize(input, false, { minSide: 1600, maxSide: 2200 });
+  if (prep === "oscuro-binario") return binarize(input, true, { minSide: 1600, maxSide: 2200 });
+  if (prep === "numeros") return binarize(input, false, { minSide: 1800, maxSide: 2400 });
+  if (prep === "giro90") return enhance(input, 90, false);
+  if (prep === "giro270") return enhance(input, 270, false);
+  if (prep === "oscuro") return enhance(input, 0, true);
+  return enhance(input, 0, false);
+}

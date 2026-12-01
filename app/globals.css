@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #efe6d6;
+  --card: #fffaf2;
+  --ink: #1b1714;
+  --ink-soft: #5e564c;
+  --sign: #142033;
+  --sign-text: #f6f1e7;
+  --amber: #e2a122;
+  --rust: #c2410c;
+  --background: var(--paper);
+  --foreground: var(--ink);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-outfit);
+  --font-display: var(--font-fraunces);
+  --font-mono: var(--font-plex);
+}
+
+body {
+  background:
+    radial-gradient(circle at top left, rgba(226, 161, 34, 0.18), transparent 28rem),
+    var(--paper);
+  color: var(--ink);
+  font-family: var(--font-outfit), sans-serif;
+}
+
+::selection {
+  background: #e2a122;
+  color: #1b1714;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin {
+    animation: none;
+  }
+}
